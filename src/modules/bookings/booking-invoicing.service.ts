@@ -73,7 +73,7 @@ export class BookingInvoicingService {
       dueDate: b.payMode === "online" ? new Date().toISOString().slice(0, 10) : b.checkIn,
       notes: `Stay ${b.checkIn} to ${b.checkOut}`,
     });
-    await this.repo.attachInvoice(ref, invoice.id, invoice.number, invoice.totals.grandTotalPaise);
+    await this.repo.attachInvoice(ref, invoice.id, invoice.totals.grandTotalPaise);
     return { invoice, created: true };
   }
 

@@ -76,5 +76,7 @@ export interface Payment {
   cashfreeOrderId?: string;
   cashfreePaymentId?: string;
   note?: string;
+  resolvedAt?: string; // cheque clearance
+  resolvedBy?: string;
 }
 

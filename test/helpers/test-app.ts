@@ -23,7 +23,7 @@ export async function bootTestApp() {
   const testUrl = new URL(rootDatabaseUrl);
   testUrl.searchParams.set("schema", stamp);
   const environment = { ...process.env, DATABASE_URL: testUrl.toString() };
-  execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "db", "push", "--skip-generate"], { env: environment, stdio: "pipe" });
+  execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy"], { env: environment, stdio: "pipe" });
 
   process.env.STAGE = "local";
   process.env.DATABASE_URL = testUrl.toString();

@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AppConfig } from "../../config/app-config.service";
-import { PrismaService } from "../../database/prisma.service";
+import { MockGatewayRepository } from "./mock-gateway.repository";
 
 /**
  * Cashfree Payment Gateway (PG) adapter.
@@ -47,7 +47,7 @@ export interface CreateOrderInput {
 export class CashfreeService {
   constructor(
     private readonly config: AppConfig,
-    private readonly db: PrismaService,
+    private readonly mock: MockGatewayRepository,
   ) {}
 
   get mode() {
@@ -62,7 +62,7 @@ export class CashfreeService {
   async createOrder(p: CreateOrderInput): Promise<GatewayOrder> {
     const mode = this.mode;
     if (mode === "mock") {
-      await this.db.put({ pk: `MOCKORDER#${p.orderId}`, sk: "META", amountPaise: p.amountPaise, createdAt: new Date().toISOString() });
+      await this.mock.saveOrder(p.orderId, p.amountPaise);
       return { orderId: p.orderId, paymentSessionId: `mock_session_${p.orderId}`, mode };
     }
     const res = await fetch(`${BASE[mode]}/orders`, {
@@ -87,17 +87,7 @@ export class CashfreeService {
   async fetchOrderPayments(orderId: string): Promise<GatewayPayment[]> {
     const mode = this.mode;
     if (mode === "mock") {
-      const items = await this.db.queryPartition<any>(`MOCKORDER#${orderId}`, { skPrefix: "PAY#" });
-      return items.map((i) => ({
-        cfPaymentId: i.cfPaymentId,
-        status: i.status,
-        amountPaise: i.amountPaise,
-        group: i.group,
-        upiId: i.upiId,
-        bankReference: i.bankReference,
-        time: i.time,
-        message: i.message,
-      }));
+      return this.mock.listPayments(orderId);
     }
     const res = await fetch(`${BASE[mode]}/orders/${encodeURIComponent(orderId)}/payments`, { headers: this.headers() });
     if (!res.ok) throw new Error(`Cashfree payments lookup failed (${res.status})`);
@@ -126,15 +116,13 @@ export class CashfreeService {
   /** Mock-mode only: simulate the customer finishing a payment on the hosted page. */
   async mockComplete(orderId: string, outcome: "SUCCESS" | "FAILED", method: "upi" | "card" | "net_banking") {
     if (this.mode !== "mock") throw new Error("Mock gateway is disabled");
-    const order = await this.db.get<any>(`MOCKORDER#${orderId}`);
-    if (!order) throw new Error("Unknown order");
+    const amountPaise = await this.mock.findOrderAmount(orderId);
+    if (amountPaise === undefined) throw new Error("Unknown order");
     const n = Date.now();
-    await this.db.put({
-      pk: `MOCKORDER#${orderId}`,
-      sk: `PAY#${n}`,
+    await this.mock.addPayment(orderId, {
       cfPaymentId: `mock_${n}`,
       status: outcome,
-      amountPaise: order.amountPaise,
+      amountPaise,
       group: method === "card" ? "credit_card" : method,
       upiId: method === "upi" ? "guest@okbank" : undefined,
       bankReference: `MOCKREF${n}`,

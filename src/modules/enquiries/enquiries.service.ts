@@ -1,12 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { AppConfig } from "../../config/app-config.service";
-import { PrismaService, isConditionFailed } from "../../database/prisma.service";
 import { NotFoundAppException } from "../../common/errors/app.exception";
-import { stripKeys } from "../../common/utils/storage-item.util";
 import { MailService } from "../mail/mail.service";
 import { MailTemplates } from "../mail/mail.templates";
 import type { CreateEnquiryDto } from "./dto/enquiry.dto";
+import { EnquiriesRepository } from "./enquiries.repository";
 import type { Enquiry } from "./enquiry.types";
 
 const summarise = (e: CreateEnquiryDto): string =>
@@ -22,7 +21,7 @@ const summarise = (e: CreateEnquiryDto): string =>
 @Injectable()
 export class EnquiriesService {
   constructor(
-    private readonly db: PrismaService,
+    private readonly repo: EnquiriesRepository,
     private readonly config: AppConfig,
     private readonly mail: MailService,
     private readonly templates: MailTemplates,
@@ -43,7 +42,7 @@ export class EnquiriesService {
       status: "New",
       createdAt: now,
     };
-    await this.db.put({ pk: `ENQ#${enquiry.id}`, sk: "META", gsi1pk: "ENQUIRY", gsi1sk: `${now}#${enquiry.id}`, ...enquiry });
+    await this.repo.insert(enquiry);
 
     if (enquiry.email) await this.mail.sendSafe({ to: enquiry.email, ...this.templates.enquiryAck(enquiry.kind, enquiry.name, summary) });
     await this.mail.sendSafe({
@@ -58,19 +57,14 @@ export class EnquiriesService {
   }
 
   async list(): Promise<Enquiry[]> {
-    return (await this.db.listByType("ENQUIRY", { limit: 500 })).map((e) => stripKeys<Enquiry>(e));
+    return this.repo.list(500);
   }
 
   async setStatus(id: string, status: Enquiry["status"]) {
-    try {
-      await this.db.update({ pk: `ENQ#${id}`, sk: "META" }, { set: { status } });
-    } catch (e) {
-      if (isConditionFailed(e)) throw new NotFoundAppException("Enquiry");
-      throw e;
-    }
+    if (!(await this.repo.setStatus(id, status))) throw new NotFoundAppException("Enquiry");
   }
 
   async subscribe(email: string) {
-    await this.db.put({ pk: `NEWSLETTER#${email.toLowerCase()}`, sk: "META", at: new Date().toISOString() });
+    await this.repo.subscribe(email);
   }
 }

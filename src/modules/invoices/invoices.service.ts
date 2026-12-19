@@ -143,9 +143,7 @@ export class InvoicesService {
   }
 
   async list(limit = 500): Promise<InvoiceRow[]> {
-    const invs = await this.repo.listInvoices(limit);
-    const ledgers = await Promise.all(invs.map((i) => this.repo.findLedger(i.id)));
-    return invs.map((inv, i) => InvoicesService.decorate(inv, ledgers[i]!));
+    return (await this.repo.listInvoicesWithLedgers(limit)).map((r) => InvoicesService.decorate(r.invoice, r.ledger));
   }
 
   /** Invoice + ledger + payments, as shown on the invoice detail screen. */

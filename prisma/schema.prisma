@@ -1,3 +1,7 @@
+// Hotel KP — relational schema (PostgreSQL).
+// Conventions: uuid primary keys, snake_case tables/columns, native enums, timestamptz/date types,
+// explicit foreign keys. Public identifiers used by the API (booking_ref, invoice public_id, ...) are unique columns.
+
 generator client {
   provider = "prisma-client-js"
   output   = "../src/generated/prisma"
@@ -8,21 +12,695 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model StoredItem {
-  pk           String
-  sk           String
-  typeKey      String?
-  typeSort     String?
-  relationKey  String?
-  relationSort String?
-  data         Json
+/* ───────────────────────────── enums ───────────────────────────── */
 
-  @@id([pk, sk])
-  @@index([typeKey, typeSort])
-  @@index([relationKey, relationSort])
+enum UserRole {
+  owner
+  manager
+  accountant
+  frontdesk
+
+  @@map("user_role")
 }
 
+enum RoomType {
+  Deluxe
+  Premium
+  Suite
+  Family
+  Twin
+
+  @@map("room_type")
+}
+
+enum RoomView {
+  City
+  Garden
+  Pool
+
+  @@map("room_view")
+}
+
+enum AmenityListing {
+  FLAG
+  LISTED
+
+  @@map("amenity_listing")
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  EXPIRED
+  NO_SHOW
+
+  @@map("booking_status")
+}
+
+enum BookingSource {
+  Website
+  Phone
+  WalkIn @map("Walk-in")
+  OTA
+
+  @@map("booking_source")
+}
+
+enum PayMode {
+  online
+  hotel
+  staff
+
+  @@map("pay_mode")
+}
+
+enum DocType {
+  TAX_INVOICE
+  CREDIT_NOTE
+
+  @@map("doc_type")
+}
+
+enum LedgerStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  CREDITED
+
+  @@map("ledger_status")
+}
+
+enum PartyType {
+  B2C
+  B2B
+
+  @@map("party_type")
+}
+
+enum ServiceType {
+  ROOM
+  RESTAURANT
+  BANQUET
+  CONFERENCE
+  OTHER
+
+  @@map("service_type")
+}
+
+enum PaymentMethod {
+  ONLINE
+  CASH
+  CARD
+  UPI
+  NET_BANKING
+  BANK_TRANSFER
+  CHEQUE
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  SUCCESS
+  PENDING_CLEARANCE
+  BOUNCED
+  FAILED
+
+  @@map("payment_status")
+}
+
+enum OrderTargetKind {
+  BOOKING
+  INVOICE
+
+  @@map("order_target_kind")
+}
+
+enum GatewayPaymentStatus {
+  SUCCESS
+  FAILED
+  PENDING
+  USER_DROPPED
+  OTHER
+
+  @@map("gateway_payment_status")
+}
+
+enum EnquiryKind {
+  Banquet
+  Conference
+  Table
+  Contact
+
+  @@map("enquiry_kind")
+}
+
+enum EnquiryStatus {
+  New
+  Contacted
+  Closed
+
+  @@map("enquiry_status")
+}
+
+/* ───────────────────────────── reference numbers ───────────────────────────── */
+
 model Counter {
-  name  String @id
-  value Int    @default(0)
+  name      String   @id
+  value     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("counters")
+}
+
+/* ───────────────────────────── staff ───────────────────────────── */
+
+model User {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email               String    @unique
+  fullName            String    @map("full_name")
+  role                UserRole
+  passwordHash        String    @map("password_hash")
+  isActive            Boolean   @default(true) @map("is_active")
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([role])
+  @@map("users")
+}
+
+/* ───────────────────────────── rooms ───────────────────────────── */
+
+model Room {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug             String   @unique
+  name             String
+  type             RoomType
+  view             RoomView
+  headline         String
+  blurb            String
+  description      String
+  basePriceRupees  Decimal  @map("base_price_rupees") @db.Decimal(12, 2)
+  listPriceRupees  Decimal? @map("list_price_rupees") @db.Decimal(12, 2)
+  maxGuests        Int      @map("max_guests")
+  bedConfiguration String   @map("bed_configuration")
+  sizeSqm          Decimal  @map("size_sqm") @db.Decimal(7, 2)
+  ratingAverage    Decimal  @default(0) @map("rating_average") @db.Decimal(3, 2)
+  reviewCount      Int      @default(0) @map("review_count")
+  totalUnits       Int      @map("total_units")
+  isActive         Boolean  @default(true) @map("is_active")
+  sortOrder        Int      @default(0) @map("sort_order")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  amenities RoomAmenity[]
+  images    RoomImage[]
+  inventory RoomInventory[]
+  bookings  Booking[]
+
+  @@index([isActive, sortOrder])
+  @@map("rooms")
+}
+
+model Amenity {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  rooms RoomAmenity[]
+
+  @@map("amenities")
+}
+
+model RoomAmenity {
+  roomId    String         @map("room_id") @db.Uuid
+  amenityId String         @map("amenity_id") @db.Uuid
+  listing   AmenityListing
+  position  Int            @default(0)
+
+  room    Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  amenity Amenity @relation(fields: [amenityId], references: [id], onDelete: Restrict)
+
+  @@id([roomId, amenityId, listing])
+  @@index([amenityId])
+  @@map("room_amenities")
+}
+
+model RoomImage {
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  roomId   String @map("room_id") @db.Uuid
+  imageRef String @map("image_ref")
+  position Int
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, position])
+  @@map("room_images")
+}
+
+/// Per-night count of rooms already sold. Reservation is a single guarded UPSERT (see InventoryRepository).
+model RoomInventory {
+  roomId      String   @map("room_id") @db.Uuid
+  stayDate    DateTime @map("stay_date") @db.Date
+  bookedUnits Int      @default(0) @map("booked_units")
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, stayDate])
+  @@index([stayDate])
+  @@map("room_inventory")
+}
+
+/* ───────────────────────────── customers ───────────────────────────── */
+
+model Customer {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicId   String   @unique @map("public_id")
+  name       String
+  company    String
+  gstin      String   @unique
+  stateCode  String   @map("state_code")
+  email      String
+  mobile     String?
+  address    String?
+  creditDays Int      @default(7) @map("credit_days")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  invoices Invoice[]
+
+  @@index([email])
+  @@map("customers")
+}
+
+/* ───────────────────────────── bookings ───────────────────────────── */
+
+model Booking {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ref               String        @unique @map("booking_ref")
+  status            BookingStatus
+  roomId            String        @map("room_id") @db.Uuid
+  roomName          String        @map("room_name_snapshot")
+  roomImage         String?       @map("room_image_snapshot")
+  roomRateRupees    Decimal       @map("room_rate_rupees") @db.Decimal(12, 2)
+  checkIn           DateTime      @map("check_in") @db.Date
+  checkOut          DateTime      @map("check_out") @db.Date
+  nights            Int
+  roomCount         Int           @map("room_count")
+  adults            Int
+  children          Int
+  ratePlan          String        @map("rate_plan")
+  promoCode         String?       @map("promo_code")
+  payMode           PayMode       @map("pay_mode")
+  source            BookingSource
+  totalPaise        Int           @map("total_paise")
+  holdExpiresAt     DateTime?     @map("hold_expires_at") @db.Timestamptz(3)
+  cancelledAt       DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  paymentAttempts   Int           @default(0) @map("payment_attempts")
+  invoiceClaimedAt  DateTime?     @map("invoice_claimed_at") @db.Timestamptz(3)
+  /// Tax rules in force when the booking was priced (historical snapshot, never edited).
+  taxRuleSnapshot   Json          @map("tax_rule_snapshot")
+  invoiceId         String?       @map("invoice_id") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  room          Room           @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  invoice       Invoice?       @relation("BookingPrimaryInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  guests        BookingGuest[]
+  addons        BookingAddon[]
+  invoices      Invoice[]      @relation("InvoiceBooking")
+  paymentOrders PaymentOrder[]
+
+  @@index([status])
+  @@index([holdExpiresAt])
+  @@index([createdAt])
+  @@index([roomId, checkIn, checkOut])
+  @@index([invoiceId])
+  @@map("bookings")
+}
+
+model BookingGuest {
+  id              String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId       String  @map("booking_id") @db.Uuid
+  position        Int     @default(0)
+  fullName        String  @map("full_name")
+  email           String
+  mobile          String
+  company         String?
+  gstin           String?
+  specialRequests String? @map("special_requests")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, position])
+  @@index([email])
+  @@map("booking_guests")
+}
+
+model BookingAddon {
+  bookingId String @map("booking_id") @db.Uuid
+  addonCode String @map("addon_code")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@id([bookingId, addonCode])
+  @@map("booking_addons")
+}
+
+/* ───────────────────────────── invoices ───────────────────────────── */
+
+/// Immutable once written (enforced by a database trigger): party, seller, totals and tax-rule data are snapshots.
+model Invoice {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicId           String    @unique @map("public_id")
+  number             String    @unique
+  docType            DocType   @map("doc_type")
+  issuedAt           DateTime  @map("issued_at") @db.Timestamptz(3)
+  dueDate            DateTime  @map("due_date") @db.Date
+  customerId         String?   @map("customer_id") @db.Uuid
+  bookingId          String?   @map("booking_id") @db.Uuid
+  relatesToInvoiceId String?   @map("relates_to_invoice_id") @db.Uuid
+  reason             String?
+  notes              String?
+  discountNote       String?   @map("discount_note")
+  placeOfSupply      String    @map("place_of_supply")
+
+  partyType      PartyType @map("party_type")
+  partyName      String    @map("party_name")
+  partyEmail     String    @map("party_email")
+  partyMobile    String?   @map("party_mobile")
+  partyCompany   String?   @map("party_company")
+  partyGstin     String?   @map("party_gstin")
+  partyStateCode String?   @map("party_state_code")
+  partyAddress   String?   @map("party_address")
+
+  sellerName      String  @map("seller_name")
+  sellerGstin     String  @map("seller_gstin")
+  sellerAddress   String  @map("seller_address")
+  sellerStateCode String  @map("seller_state_code")
+  sellerPhone     String  @map("seller_phone")
+  sellerEmail     String  @map("seller_email")
+  sellerBankName  String? @map("seller_bank_name")
+  sellerBankAcct  String? @map("seller_bank_account")
+  sellerBankIfsc  String? @map("seller_bank_ifsc")
+  sellerUpiId     String? @map("seller_upi_id")
+
+  grossPaise      Int @map("gross_paise")
+  discountPaise   Int @map("discount_paise")
+  taxablePaise    Int @map("taxable_paise")
+  cgstPaise       Int @map("cgst_paise")
+  sgstPaise       Int @map("sgst_paise")
+  igstPaise       Int @map("igst_paise")
+  taxPaise        Int @map("tax_paise")
+  roundOffPaise   Int @map("round_off_paise")
+  grandTotalPaise Int @map("grand_total_paise")
+
+  /// Tax rate/SAC/verified flags applied when issued (historical snapshot).
+  taxRuleSnapshot Json     @map("tax_rule_snapshot")
+  pdfKey          String   @map("pdf_key")
+  pdfSha256       String   @map("pdf_sha256")
+  createdBy       String   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer   Customer?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  booking    Booking?   @relation("InvoiceBooking", fields: [bookingId], references: [id], onDelete: Restrict)
+  original   Invoice?   @relation("CreditNoteOriginal", fields: [relatesToInvoiceId], references: [id], onDelete: Restrict)
+  creditNotes Invoice[] @relation("CreditNoteOriginal")
+
+  items               InvoiceItem[]
+  ledger              InvoiceLedger?  @relation("LedgerInvoice")
+  ledgersCreditedBy   InvoiceLedger[] @relation("LedgerCreditNote")
+  payments            Payment[]
+  refunds             Refund[]
+  paymentOrders       PaymentOrder[]
+  primaryForBookings  Booking[]       @relation("BookingPrimaryInvoice")
+
+  @@index([issuedAt])
+  @@index([customerId])
+  @@index([bookingId])
+  @@index([relatesToInvoiceId])
+  @@index([partyEmail])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceId      String      @map("invoice_id") @db.Uuid
+  position       Int
+  description    String
+  ruleCode       String      @map("rule_code")
+  service        ServiceType
+  sac            String
+  quantity       Decimal     @db.Decimal(12, 3)
+  unitPricePaise Int         @map("unit_price_paise")
+  grossPaise     Int         @map("gross_paise")
+  discountPaise  Int         @map("discount_paise")
+  taxablePaise   Int         @map("taxable_paise")
+  gstRate        Decimal     @map("gst_rate") @db.Decimal(5, 2)
+  cgstPaise      Int         @map("cgst_paise")
+  sgstPaise      Int         @map("sgst_paise")
+  igstPaise      Int         @map("igst_paise")
+  totalPaise     Int         @map("total_paise")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceId, position])
+  @@map("invoice_items")
+}
+
+/// Mutable financial balance of an invoice. `version` implements optimistic concurrency.
+model InvoiceLedger {
+  id                 String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceId          String       @unique @map("invoice_id") @db.Uuid
+  paidPaise          Int          @map("paid_paise")
+  balancePaise       Int          @map("balance_paise")
+  status             LedgerStatus
+  pendingChequePaise Int          @default(0) @map("pending_cheque_paise")
+  refundDuePaise     Int          @default(0) @map("refund_due_paise")
+  version            Int          @default(1)
+  creditNoteId       String?      @map("credit_note_id") @db.Uuid
+  lastReminderAt     DateTime?    @map("last_reminder_at") @db.Timestamptz(3)
+  updatedAt          DateTime     @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  invoice    Invoice  @relation("LedgerInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  creditNote Invoice? @relation("LedgerCreditNote", fields: [creditNoteId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@map("invoice_ledgers")
+}
+
+/* ───────────────────────────── payments ───────────────────────────── */
+
+model Payment {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicId          String        @unique @map("public_id")
+  receiptNumber     String?       @unique @map("receipt_number")
+  invoiceId         String        @map("invoice_id") @db.Uuid
+  method            PaymentMethod
+  status            PaymentStatus
+  amountPaise       Int           @map("amount_paise")
+  paidAt            DateTime      @map("paid_at") @db.Timestamptz(3)
+  recordedBy        String        @map("recorded_by")
+  upiTransactionId  String?       @map("upi_transaction_id")
+  upiVpa            String?       @map("upi_vpa")
+  bankReference     String?       @map("bank_reference")
+  cardLast4         String?       @map("card_last4")
+  chequeNumber      String?       @map("cheque_number")
+  chequeBank        String?       @map("cheque_bank")
+  chequeDate        DateTime?     @map("cheque_date") @db.Date
+  cashfreeOrderId   String?       @map("cashfree_order_id")
+  /// Unique so a gateway callback replayed by webhook + return page can never double-credit.
+  cashfreePaymentId String?       @unique @map("cashfree_payment_id")
+  note              String?
+  resolvedAt        DateTime?     @map("resolved_at") @db.Timestamptz(3)
+  resolvedBy        String?       @map("resolved_by")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  refunds Refund[]
+
+  @@index([invoiceId, paidAt])
+  @@index([paidAt])
+  @@index([status])
+  @@map("payments")
+}
+
+model Refund {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicId          String        @unique @map("public_id")
+  invoiceId         String        @map("invoice_id") @db.Uuid
+  paymentId         String?       @map("payment_id") @db.Uuid
+  method            PaymentMethod
+  status            PaymentStatus
+  amountPaise       Int           @map("amount_paise")
+  refundedAt        DateTime      @map("refunded_at") @db.Timestamptz(3)
+  recordedBy        String        @map("recorded_by")
+  upiTransactionId  String?       @map("upi_transaction_id")
+  upiVpa            String?       @map("upi_vpa")
+  bankReference     String?       @map("bank_reference")
+  cardLast4         String?       @map("card_last4")
+  cashfreeOrderId   String?       @map("cashfree_order_id")
+  cashfreeRefundId  String?       @unique @map("cashfree_refund_id")
+  note              String?
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, refundedAt])
+  @@index([refundedAt])
+  @@map("refunds")
+}
+
+/// Maps a gateway order id to the booking or invoice it pays for (exactly one target, enforced by CHECK).
+model PaymentOrder {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gatewayOrderId String          @unique @map("gateway_order_id")
+  targetKind     OrderTargetKind @map("target_kind")
+  bookingId      String?         @map("booking_id") @db.Uuid
+  invoiceId      String?         @map("invoice_id") @db.Uuid
+  amountPaise    Int             @map("amount_paise")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([bookingId])
+  @@index([invoiceId])
+  @@map("payment_orders")
+}
+
+/// Development-only simulator state for CASHFREE_MODE=mock.
+model MockGatewayOrder {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gatewayOrderId String   @unique @map("gateway_order_id")
+  amountPaise    Int      @map("amount_paise")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payments MockGatewayPayment[]
+
+  @@map("mock_gateway_orders")
+}
+
+model MockGatewayPayment {
+  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId          String               @map("order_id") @db.Uuid
+  gatewayPaymentId String               @unique @map("gateway_payment_id")
+  status           GatewayPaymentStatus
+  amountPaise      Int                  @map("amount_paise")
+  paymentGroup     String               @map("payment_group")
+  upiId            String?              @map("upi_id")
+  bankReference    String?              @map("bank_reference")
+  paidAt           DateTime             @map("paid_at") @db.Timestamptz(3)
+  message          String?
+
+  order MockGatewayOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, paidAt])
+  @@map("mock_gateway_payments")
+}
+
+/* ───────────────────────────── enquiries ───────────────────────────── */
+
+model Enquiry {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicId  String        @unique @map("public_id")
+  kind      EnquiryKind
+  name      String
+  email     String?
+  mobile    String?
+  eventDate DateTime?     @map("event_date") @db.Date
+  summary   String
+  /// Raw website form payload; its shape differs per enquiry kind and is only ever displayed.
+  details   Json
+  status    EnquiryStatus @default(New)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([kind])
+  @@map("enquiries")
+}
+
+model NewsletterSubscription {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique
+  subscribedAt DateTime @default(now()) @map("subscribed_at") @db.Timestamptz(3)
+
+  @@map("newsletter_subscriptions")
+}
+
+/* ───────────────────────────── configuration ───────────────────────────── */
+
+/// Single-row table (id is always 1, enforced by CHECK).
+model HotelSetting {
+  id                Int      @id @default(1)
+  name              String
+  gstin             String
+  stateCode         String   @map("state_code")
+  address           String
+  phone             String
+  email             String
+  bankName          String?  @map("bank_name")
+  bankAccount       String?  @map("bank_account")
+  bankIfsc          String?  @map("bank_ifsc")
+  upiId             String?  @map("upi_id")
+  defaultCreditDays Int      @default(7) @map("default_credit_days")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("hotel_settings")
+}
+
+model TaxRule {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code             String      @unique
+  service          ServiceType
+  description      String
+  sac              String
+  flatRate         Decimal?    @map("flat_rate") @db.Decimal(5, 2)
+  itcAllowed       Boolean     @map("itc_allowed")
+  supplyAtProperty Boolean     @map("supply_at_property")
+  verified         Boolean     @default(false)
+  note             String?
+  sortOrder        Int         @default(0) @map("sort_order")
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  slabs TaxRuleSlab[]
+
+  @@map("tax_rules")
+}
+
+model TaxRuleSlab {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taxRuleId  String  @map("tax_rule_id") @db.Uuid
+  position   Int
+  upToPaise  Int?    @map("up_to_paise")
+  rate       Decimal @db.Decimal(5, 2)
+
+  taxRule TaxRule @relation(fields: [taxRuleId], references: [id], onDelete: Cascade)
+
+  @@unique([taxRuleId, position])
+  @@map("tax_rule_slabs")
+}
+
+/* ───────────────────────────── audit ───────────────────────────── */
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorEmail String   @map("actor_email")
+  action     String
+  target     String
+  detail     Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([actorEmail])
+  @@index([action])
+  @@map("audit_logs")
 }

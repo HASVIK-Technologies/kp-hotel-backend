@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { BillingException } from "../../common/errors/app.exception";
-import { isConditionFailed } from "../../database/prisma.service";
+import { isOptimisticLock } from "../../database/db-errors";
 import type { LineInput } from "../../domain/tax";
 import { InvoicesRepository } from "./invoices.repository";
 import { financialYear, InvoicesService } from "./invoices.service";
@@ -106,7 +106,7 @@ export class LedgerService {
         await this.repo.commitPayment(cur.version, next, payment);
         return { payment, ledger: next };
       } catch (e) {
-        if (isConditionFailed(e)) continue; // concurrent update → retry
+        if (isOptimisticLock(e)) continue; // concurrent update → retry
         throw e;
       }
     }
@@ -121,8 +121,7 @@ export class LedgerService {
 
   /** Mark a pending cheque as cleared (counts towards paid) or bounced (released). */
   async resolveCheque(invoiceId: string, paymentId: string, outcome: "CLEARED" | "BOUNCED", by: string) {
-    const rows = await this.repo.findPaymentRows(invoiceId);
-    const item = rows.find((p) => p.id === paymentId);
+    const item = await this.repo.findPayment(invoiceId, paymentId);
     if (!item) throw new BillingException("Payment not found", 404, "NOT_FOUND");
     if (item.status !== "PENDING_CLEARANCE") throw new BillingException("This cheque has already been resolved");
 
@@ -135,10 +134,10 @@ export class LedgerService {
         next.status = statusOf(next);
       }
       try {
-        await this.repo.commitChequeResolution(cur.version, next, item, outcome, by);
+        await this.repo.commitChequeResolution(cur.version, next, invoiceId, paymentId, outcome, by);
         return next;
       } catch (e) {
-        if (isConditionFailed(e)) continue;
+        if (isOptimisticLock(e)) continue;
         throw e;
       }
     }
