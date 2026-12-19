@@ -3,7 +3,7 @@ import { iso, undef } from "../../database/mappers";
 import { PrismaService } from "../../database/prisma.service";
 
 export interface MockPaymentRecord {
-  cfPaymentId: string;
+  paymentId: string;
   status: "SUCCESS" | "FAILED" | "PENDING" | "USER_DROPPED" | "OTHER";
   amountPaise: number;
   group: string;
@@ -13,7 +13,7 @@ export interface MockPaymentRecord {
   message?: string;
 }
 
-/** Simulator state for CASHFREE_MODE=mock (development and tests only). */
+/** Simulator state for PAYMENT_MODE=mock (development and tests only). */
 @Injectable()
 export class MockGatewayRepository {
   constructor(private readonly db: PrismaService) {}
@@ -30,7 +30,7 @@ export class MockGatewayRepository {
     await this.db.mockGatewayPayment.create({
       data: {
         order: { connect: { gatewayOrderId: orderId } },
-        gatewayPaymentId: p.cfPaymentId,
+        gatewayPaymentId: p.paymentId,
         status: p.status,
         amountPaise: p.amountPaise,
         paymentGroup: p.group,
@@ -45,7 +45,7 @@ export class MockGatewayRepository {
   async listPayments(orderId: string): Promise<MockPaymentRecord[]> {
     const rows = await this.db.mockGatewayPayment.findMany({ where: { order: { gatewayOrderId: orderId } }, orderBy: { paidAt: "asc" } });
     return rows.map((r) => ({
-      cfPaymentId: r.gatewayPaymentId,
+      paymentId: r.gatewayPaymentId,
       status: r.status,
       amountPaise: r.amountPaise,
       group: r.paymentGroup,

@@ -25,7 +25,16 @@ export const envSchema = z.object({
 
   JWT_SECRET: z.string().min(16).default("dev-only-secret-change-me-please"),
 
-  CASHFREE_MODE: z.enum(["mock", "sandbox", "production"]).default("mock"),
+  /** Which payment gateway to use. */
+  PAYMENT_PROVIDER: z.enum(["razorpay", "cashfree"]).default("razorpay"),
+  /** mock = in-database simulator (dev/tests, refused in prod); sandbox = provider test credentials; production = live credentials. */
+  PAYMENT_MODE: z.enum(["mock", "sandbox", "production"]).default("mock"),
+
+  // Razorpay: test keys start rzp_test_, live keys rzp_live_. The webhook secret is set on the webhook in the Razorpay dashboard (it is NOT the key secret).
+  RAZORPAY_KEY_ID: z.string().default(""),
+  RAZORPAY_KEY_SECRET: z.string().default(""),
+  RAZORPAY_WEBHOOK_SECRET: z.string().default(""),
+
   CASHFREE_CLIENT_ID: z.string().default(""),
   CASHFREE_CLIENT_SECRET: z.string().default(""),
   CASHFREE_API_VERSION: z.string().default("2023-08-01"),

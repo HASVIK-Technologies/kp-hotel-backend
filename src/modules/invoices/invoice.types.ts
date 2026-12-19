@@ -73,8 +73,8 @@ export interface Payment {
   chequeNumber?: string;
   chequeBank?: string;
   chequeDate?: string;
-  cashfreeOrderId?: string;
-  cashfreePaymentId?: string;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
   note?: string;
   resolvedAt?: string; // cheque clearance
   resolvedBy?: string;

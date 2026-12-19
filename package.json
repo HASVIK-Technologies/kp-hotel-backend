@@ -2,7 +2,7 @@
   "name": "kp-hotel-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Hotel KP & Restaurant — NestJS REST API (bookings, GST billing, payments)",
+  "description": "Hotel KP & Restaurant \u2014 NestJS REST API (bookings, GST billing, payments)",
   "scripts": {
     "postinstall": "prisma generate",
     "start:dev": "nest start --watch",
@@ -16,7 +16,8 @@
     "docs:api": "nest build && node dist/cli/generate-api-docs.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "db:setup": "prisma migrate deploy && prisma generate"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1156.0",

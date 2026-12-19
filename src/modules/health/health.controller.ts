@@ -10,6 +10,6 @@ export class HealthController {
   @Get()
   @ApiOperation({ summary: "Liveness probe. Shows the stage and payment-gateway mode." })
   health() {
-    return { ok: true, stage: this.config.env.STAGE, gateway: this.config.env.CASHFREE_MODE, time: new Date().toISOString() };
+    return { ok: true, stage: this.config.env.STAGE, gateway: `${this.config.env.PAYMENT_PROVIDER}:${this.config.env.PAYMENT_MODE}`, time: new Date().toISOString() };
   }
 }

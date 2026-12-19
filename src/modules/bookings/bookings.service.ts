@@ -8,7 +8,7 @@ import { computeInvoice } from "../../domain/tax";
 import { RATE_PLANS } from "../../domain/pricing/catalog";
 import { bookingLineItems, HOTEL_STATE_CODE } from "../../domain/pricing/pricing";
 import { AuditService } from "../audit/audit.service";
-import { CashfreeService } from "../gateway/cashfree.service";
+import { PaymentGateway } from "../gateway/payment-gateway.service";
 import { PaymentOrdersRepository } from "../gateway/payment-orders.repository";
 import { LedgerService } from "../invoices/ledger.service";
 import { InvoicesService } from "../invoices/invoices.service";
@@ -53,7 +53,7 @@ export class BookingsService {
     private readonly invoices: InvoicesService,
     private readonly ledger: LedgerService,
     private readonly invoicing: BookingInvoicingService,
-    private readonly gateway: CashfreeService,
+    private readonly gateway: PaymentGateway,
     private readonly orders: PaymentOrdersRepository,
     private readonly mail: MailService,
     private readonly templates: MailTemplates,
@@ -174,11 +174,12 @@ export class BookingsService {
       mobile: b.guest.mobile,
       expiresAt: new Date(b.holdExpiresAt ?? Date.now() + HOLD_MINUTES * 60_000),
       returnUrl: `${this.config.webUrl}/payment/return?order_id=${orderId}`,
-      notifyUrl: `${this.config.apiUrl}/payments/cashfree/webhook`,
+      notifyUrl: `${this.config.apiUrl}/payments/${this.gateway.provider}/webhook`,
       note: `Booking ${ref}`,
     });
-    await this.orders.save(orderId, { kind: "booking", ref }, b.totalPaise);
-    return { orderId, paymentSessionId: order.paymentSessionId, mode: order.mode, amountPaise: b.totalPaise };
+    // The gateway's own order id is the key from here on (Razorpay generates it; Cashfree echoes ours).
+    await this.orders.save(order.orderId, { kind: "booking", ref }, b.totalPaise);
+    return this.gateway.toSession(order, b.totalPaise, { name: b.guest.name, email: b.guest.email, contact: b.guest.mobile }, `Booking ${ref}`);
   }
 
   /** Hold → confirmed after a successful payment. Re-takes inventory if the hold had already lapsed. */
@@ -217,11 +218,11 @@ export class BookingsService {
         const { ledger: after } = await this.ledger.issueCreditNote(b.invoiceId, `Booking ${ref} cancelled`, actor);
         // automatically refund online payments through the gateway
         let refunded = 0;
-        const paid = (await this.invoices.getPayments(b.invoiceId)).filter((x) => x.kind === "PAYMENT" && x.status === "SUCCESS" && x.method === "ONLINE" && x.cashfreeOrderId);
+        const paid = (await this.invoices.getPayments(b.invoiceId)).filter((x) => x.kind === "PAYMENT" && x.status === "SUCCESS" && x.method === "ONLINE" && x.gatewayOrderId);
         for (const p of paid) {
-          const r = await this.gateway.createRefund(p.cashfreeOrderId!, p.amountPaise, `RF-${p.id}`.slice(0, 40), `Cancellation ${ref}`);
+          const r = await this.gateway.createRefund({ orderId: p.gatewayOrderId!, paymentId: p.gatewayPaymentId ?? "", amountPaise: p.amountPaise, refundId: `RF-${p.id}`.slice(0, 40), note: `Cancellation ${ref}` });
           if (r.ok) {
-            await this.ledger.recordPayment({ invoiceId: b.invoiceId, amountPaise: p.amountPaise, method: "ONLINE", recordedBy: actor, kind: "REFUND", bankReference: r.refundId, note: `Refund of ${p.cashfreePaymentId}` });
+            await this.ledger.recordPayment({ invoiceId: b.invoiceId, amountPaise: p.amountPaise, method: "ONLINE", recordedBy: actor, kind: "REFUND", bankReference: r.refundId, note: `Refund of ${p.gatewayPaymentId}` });
             refunded += p.amountPaise;
           }
         }

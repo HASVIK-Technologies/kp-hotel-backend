@@ -27,7 +27,8 @@ export async function bootTestApp() {
 
   process.env.STAGE = "local";
   process.env.DATABASE_URL = testUrl.toString();
-  process.env.CASHFREE_MODE = "mock";
+  process.env.PAYMENT_MODE = "mock";
+  delete process.env.CASHFREE_MODE;
   process.env.MAIL_MODE = "file";
   process.env.DATA_DIR = `.data-test-${stamp}`;
   process.env.SEED_DEMO = "0";

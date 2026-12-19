@@ -116,8 +116,8 @@ const toPayment = (p: PaymentRow): Payment => ({
   chequeNumber: undef(p.chequeNumber),
   chequeBank: undef(p.chequeBank),
   chequeDate: ymdOrUndefined(p.chequeDate),
-  cashfreeOrderId: undef(p.cashfreeOrderId),
-  cashfreePaymentId: undef(p.cashfreePaymentId),
+  gatewayOrderId: undef(p.gatewayOrderId),
+  gatewayPaymentId: undef(p.gatewayPaymentId),
   note: undef(p.note),
   resolvedAt: isoOrUndefined(p.resolvedAt),
   resolvedBy: undef(p.resolvedBy),
@@ -137,8 +137,8 @@ const refundToPayment = (r: RefundRow): Payment => ({
   upiVpa: undef(r.upiVpa),
   bankReference: undef(r.bankReference),
   cardLast4: undef(r.cardLast4),
-  cashfreeOrderId: undef(r.cashfreeOrderId),
-  cashfreePaymentId: undef(r.cashfreeRefundId),
+  gatewayOrderId: undef(r.gatewayOrderId),
+  gatewayPaymentId: undef(r.gatewayRefundId),
   note: undef(r.note),
 });
 
@@ -325,8 +325,8 @@ export class InvoicesRepository {
               upiVpa: payment.upiVpa ?? null,
               bankReference: payment.bankReference ?? null,
               cardLast4: payment.cardLast4 ?? null,
-              cashfreeOrderId: payment.cashfreeOrderId ?? null,
-              cashfreeRefundId: payment.cashfreePaymentId ?? null,
+              gatewayOrderId: payment.gatewayOrderId ?? null,
+              gatewayRefundId: payment.gatewayPaymentId ?? null,
               note: payment.note ?? null,
             },
           });
@@ -348,15 +348,15 @@ export class InvoicesRepository {
               chequeNumber: payment.chequeNumber ?? null,
               chequeBank: payment.chequeBank ?? null,
               chequeDate: toDateOrNull(payment.chequeDate),
-              cashfreeOrderId: payment.cashfreeOrderId ?? null,
-              cashfreePaymentId: payment.cashfreePaymentId ?? null,
+              gatewayOrderId: payment.gatewayOrderId ?? null,
+              gatewayPaymentId: payment.gatewayPaymentId ?? null,
               note: payment.note ?? null,
             },
           });
         }
       });
     } catch (e) {
-      // A gateway payment replayed concurrently trips the unique cashfree_payment_id: let the caller re-read and see the duplicate.
+      // A gateway payment replayed concurrently trips the unique gateway_payment_id: let the caller re-read and see the duplicate.
       if (isUniqueViolation(e)) throw new OptimisticLockError("Duplicate payment");
       throw e;
     }

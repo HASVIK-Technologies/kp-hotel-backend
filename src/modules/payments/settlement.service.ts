@@ -4,12 +4,12 @@ import { BillingException } from "../../common/errors/app.exception";
 import { BookingsRepository } from "../bookings/bookings.repository";
 import { BookingInvoicingService } from "../bookings/booking-invoicing.service";
 import { BookingsService } from "../bookings/bookings.service";
-import { CashfreeService } from "../gateway/cashfree.service";
+import { PaymentGateway } from "../gateway/payment-gateway.service";
 import { PaymentOrdersRepository } from "../gateway/payment-orders.repository";
 import { InvoiceDeliveryService } from "../invoices/invoice-delivery.service";
 import { InvoicesService } from "../invoices/invoices.service";
 import { LedgerService, type RecordPaymentInput } from "../invoices/ledger.service";
-import type { GatewayPayment } from "../gateway/cashfree.service";
+import type { GatewayPayment } from "../gateway/gateway.types";
 
 export interface SettleResult {
   status: "PAID" | "PENDING" | "FAILED" | "NOT_FOUND";
@@ -28,7 +28,7 @@ export class SettlementService {
   constructor(
     private readonly config: AppConfig,
     private readonly orders: PaymentOrdersRepository,
-    private readonly gateway: CashfreeService,
+    private readonly gateway: PaymentGateway,
     private readonly bookings: BookingsService,
     private readonly bookingsRepo: BookingsRepository,
     private readonly invoicing: BookingInvoicingService,
@@ -56,8 +56,8 @@ export class SettlementService {
       upiTransactionId: gp.group === "upi" ? gp.bankReference : undefined,
       upiVpa: gp.upiId,
       bankReference: gp.bankReference,
-      cashfreeOrderId: orderId,
-      cashfreePaymentId: gp.cfPaymentId,
+      gatewayOrderId: orderId,
+      gatewayPaymentId: gp.paymentId,
       note: gp.group,
     } satisfies Omit<RecordPaymentInput, "invoiceId" | "amountPaise">;
   }

@@ -20,8 +20,8 @@ export interface RecordPaymentInput {
   chequeNumber?: string;
   chequeBank?: string;
   chequeDate?: string;
-  cashfreeOrderId?: string;
-  cashfreePaymentId?: string;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
   note?: string;
   kind?: "PAYMENT" | "REFUND";
 }
@@ -55,8 +55,8 @@ export class LedgerService {
       if (!cur) throw new BillingException("Ledger missing", 500);
 
       // Idempotency for gateway callbacks (webhook + return-page verify may race / be retried).
-      if (input.cashfreePaymentId) {
-        const dup = (await this.repo.findPayments(input.invoiceId)).find((p) => p.cashfreePaymentId === input.cashfreePaymentId && p.kind === kind);
+      if (input.gatewayPaymentId) {
+        const dup = (await this.repo.findPayments(input.invoiceId)).find((p) => p.gatewayPaymentId === input.gatewayPaymentId && p.kind === kind);
         if (dup) return { payment: dup, ledger: cur, duplicate: true };
       }
 
@@ -97,8 +97,8 @@ export class LedgerService {
         chequeNumber: input.chequeNumber,
         chequeBank: input.chequeBank,
         chequeDate: input.chequeDate,
-        cashfreeOrderId: input.cashfreeOrderId,
-        cashfreePaymentId: input.cashfreePaymentId,
+        gatewayOrderId: input.gatewayOrderId,
+        gatewayPaymentId: input.gatewayPaymentId,
         note: input.note,
       };
 

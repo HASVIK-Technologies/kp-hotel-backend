@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppConfig } from "../../config/app-config.service";
 import { AppException, NotFoundAppException } from "../../common/errors/app.exception";
-import { CashfreeService } from "../gateway/cashfree.service";
+import { PaymentGateway } from "../gateway/payment-gateway.service";
 import { PaymentOrdersRepository } from "../gateway/payment-orders.repository";
 import { InvoicesService } from "./invoices.service";
 
@@ -11,7 +11,7 @@ export class InvoicePayLinkService {
   constructor(
     private readonly config: AppConfig,
     private readonly invoices: InvoicesService,
-    private readonly gateway: CashfreeService,
+    private readonly gateway: PaymentGateway,
     private readonly orders: PaymentOrdersRepository,
   ) {}
 
@@ -31,11 +31,11 @@ export class InvoicePayLinkService {
       email: inv.party.email,
       mobile: inv.party.mobile || "9999999999",
       returnUrl: `${this.config.webUrl}/payment/return?order_id=${orderId}`,
-      notifyUrl: `${this.config.apiUrl}/payments/cashfree/webhook`,
+      notifyUrl: `${this.config.apiUrl}/payments/${this.gateway.provider}/webhook`,
       expiresAt: new Date(Date.now() + 30 * 60_000),
       note: `Invoice ${inv.number}`,
     });
-    await this.orders.save(orderId, { kind: "invoice", id: invoiceId }, due);
-    return { orderId, paymentSessionId: order.paymentSessionId, mode: order.mode, amountPaise: due };
+    await this.orders.save(order.orderId, { kind: "invoice", id: invoiceId }, due);
+    return this.gateway.toSession(order, due, { name: inv.party.name, email: inv.party.email, contact: inv.party.mobile || "" }, `Invoice ${inv.number}`);
   }
 }

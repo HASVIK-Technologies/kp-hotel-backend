@@ -513,9 +513,9 @@ model Payment {
   chequeNumber      String?       @map("cheque_number")
   chequeBank        String?       @map("cheque_bank")
   chequeDate        DateTime?     @map("cheque_date") @db.Date
-  cashfreeOrderId   String?       @map("cashfree_order_id")
+  gatewayOrderId   String?       @map("gateway_order_id")
   /// Unique so a gateway callback replayed by webhook + return page can never double-credit.
-  cashfreePaymentId String?       @unique @map("cashfree_payment_id")
+  gatewayPaymentId String?       @unique @map("gateway_payment_id")
   note              String?
   resolvedAt        DateTime?     @map("resolved_at") @db.Timestamptz(3)
   resolvedBy        String?       @map("resolved_by")
@@ -544,8 +544,8 @@ model Refund {
   upiVpa            String?       @map("upi_vpa")
   bankReference     String?       @map("bank_reference")
   cardLast4         String?       @map("card_last4")
-  cashfreeOrderId   String?       @map("cashfree_order_id")
-  cashfreeRefundId  String?       @unique @map("cashfree_refund_id")
+  gatewayOrderId   String?       @map("gateway_order_id")
+  gatewayRefundId  String?       @unique @map("gateway_refund_id")
   note              String?
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -575,7 +575,7 @@ model PaymentOrder {
   @@map("payment_orders")
 }
 
-/// Development-only simulator state for CASHFREE_MODE=mock.
+/// Development-only simulator state for PAYMENT_MODE=mock.
 model MockGatewayOrder {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   gatewayOrderId String   @unique @map("gateway_order_id")
