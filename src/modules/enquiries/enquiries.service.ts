@@ -44,15 +44,18 @@ export class EnquiriesService {
     };
     await this.repo.insert(enquiry);
 
-    if (enquiry.email) await this.mail.sendSafe({ to: enquiry.email, ...this.templates.enquiryAck(enquiry.kind, enquiry.name, summary) });
-    await this.mail.sendSafe({
-      to: this.config.env.STAFF_ALERT_EMAIL,
-      ...this.templates.staffAlert(`New ${enquiry.kind} enquiry`, [
-        ["Name", enquiry.name],
-        ["Contact", `${enquiry.mobile ?? ""} ${enquiry.email ?? ""}`],
-        ["Request", summary],
-      ]),
-    });
+    // Independent emails: send in parallel; a failure of one must not affect the other or the saved enquiry.
+    await Promise.allSettled([
+      enquiry.email ? this.mail.sendSafe({ to: enquiry.email, ...this.templates.enquiryAck(enquiry.kind, enquiry.name, summary) }) : undefined,
+      this.mail.sendSafe({
+        to: this.config.env.STAFF_ALERT_EMAIL,
+        ...this.templates.staffAlert(`New ${enquiry.kind} enquiry`, [
+          ["Name", enquiry.name],
+          ["Contact", `${enquiry.mobile ?? ""} ${enquiry.email ?? ""}`],
+          ["Request", summary],
+        ]),
+      }),
+    ]);
     return enquiry;
   }
 

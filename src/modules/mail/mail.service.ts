@@ -14,7 +14,7 @@ export interface Mail {
 }
 
 /**
- * Transactional email. Local: .eml files in .data/outbox (inspectable). AWS: SES v2.
+ * Transactional email. Local: .eml files in .data/outbox (inspectable). Any SMTP server (Gmail, Zoho, Brevo, …): MAIL_MODE=smtp. AWS: SES v2.
  * Cost note: SES is $0.10 per 1,000 emails; attachments are PDFs of a few KB.
  */
 @Injectable()
@@ -29,6 +29,18 @@ export class MailService {
     if (this.config.env.MAIL_MODE === "ses") {
       const { SESv2Client, SendEmailCommand } = await import("@aws-sdk/client-sesv2");
       this.transporter = nodemailer.createTransport({ SES: { sesClient: new SESv2Client({ region: this.config.env.AWS_REGION }), SendEmailCommand } } as any);
+    } else if (this.config.env.MAIL_MODE === "smtp") {
+      const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS } = this.config.env;
+      this.transporter = nodemailer.createTransport({
+        host: SMTP_HOST,
+        port: SMTP_PORT,
+        secure: SMTP_SECURE ?? SMTP_PORT === 465,
+        auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
+        // Fail fast: a hung mail server must not hold up a booking or payment request.
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
+      });
     } else {
       this.transporter = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "unix" });
     }
