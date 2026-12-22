@@ -1,44 +1,69 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService, isConditionFailed } from "../../database/prisma.service";
-import { stripKeys } from "../../common/utils/storage-item.util";
+import { isUniqueViolation } from "../../database/db-errors";
+import { iso, undef } from "../../database/mappers";
+import { PrismaService } from "../../database/prisma.service";
+import type { Customer as CustomerRow } from "../../generated/prisma";
 import type { Customer } from "./customer.types";
+
+
+const toCustomer = (c: CustomerRow): Customer => ({
+  id: c.publicId,
+  name: c.name,
+  company: c.company,
+  gstin: c.gstin,
+  stateCode: c.stateCode,
+  email: c.email,
+  mobile: undef(c.mobile),
+  address: undef(c.address),
+  creditDays: c.creditDays,
+  createdAt: iso(c.createdAt),
+});
 
 @Injectable()
 export class CustomersRepository {
   constructor(private readonly db: PrismaService) {}
 
   async list(): Promise<Customer[]> {
-    return (await this.db.listByType("CUSTOMER", { limit: 1000 })).map((c) => stripKeys<Customer>(c));
+    return (await this.db.customer.findMany({ orderBy: { createdAt: "desc" }, take: 1000 })).map(toCustomer);
   }
 
   async find(id: string): Promise<Customer | undefined> {
-    const it = await this.db.get(`CUSTOMER#${id}`);
-    return it ? stripKeys<Customer>(it) : undefined;
+    const row = await this.db.customer.findUnique({ where: { publicId: id } });
+    return row ? toCustomer(row) : undefined;
   }
 
   async customerIdForGstin(gstin: string): Promise<string | undefined> {
-    return (await this.db.get<{ customerId: string }>(`GSTIN#${gstin}`))?.customerId;
+    return (await this.db.customer.findUnique({ where: { gstin }, select: { publicId: true } }))?.publicId;
   }
 
-  /** @returns false if the GSTIN is already registered. */
-  async claimGstin(gstin: string, customerId: string): Promise<boolean> {
+  /** @returns false when the GSTIN (or customer id) is already registered; the database unique constraint is the guard. */
+  async insert(c: Customer): Promise<boolean> {
     try {
-      await this.db.put({ pk: `GSTIN#${gstin}`, sk: "META", customerId }, { ifNotExists: true });
+      await this.db.customer.create({
+        data: {
+          publicId: c.id,
+          name: c.name,
+          company: c.company,
+          gstin: c.gstin,
+          stateCode: c.stateCode,
+          email: c.email,
+          mobile: c.mobile ?? null,
+          address: c.address ?? null,
+          creditDays: c.creditDays,
+          createdAt: new Date(c.createdAt),
+        },
+      });
       return true;
     } catch (e) {
-      if (isConditionFailed(e)) return false;
+      if (isUniqueViolation(e)) return false;
       throw e;
     }
   }
 
-  async insert(c: Customer) {
-    await this.db.put({ pk: `CUSTOMER#${c.id}`, sk: "META", gsi1pk: "CUSTOMER", gsi1sk: c.createdAt, ...c });
-  }
-
   async updateContact(c: Customer) {
-    await this.db.update(
-      { pk: `CUSTOMER#${c.id}`, sk: "META" },
-      { set: { name: c.name, company: c.company, email: c.email, mobile: c.mobile ?? "", address: c.address ?? "", creditDays: c.creditDays } },
-    );
+    await this.db.customer.update({
+      where: { publicId: c.id },
+      data: { name: c.name, company: c.company, email: c.email, mobile: c.mobile ?? null, address: c.address ?? null, creditDays: c.creditDays },
+    });
   }
 }

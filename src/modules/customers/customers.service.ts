@@ -23,8 +23,7 @@ export class CustomersService {
   async create(input: NewCustomer): Promise<Customer> {
     const gstin = input.gstin.toUpperCase();
     const customer: Customer = { ...input, gstin, id: `cus_${gstin.toLowerCase()}`, stateCode: gstin.slice(0, 2), createdAt: new Date().toISOString() };
-    if (!(await this.repo.claimGstin(gstin, customer.id))) throw new DuplicateException("A customer with this GSTIN already exists");
-    await this.repo.insert(customer);
+    if (!(await this.repo.insert(customer))) throw new DuplicateException("A customer with this GSTIN already exists");
     return customer;
   }
 
@@ -48,12 +47,8 @@ export class CustomersService {
     if (existing) return existing;
     const id = `cus_${gstin.toLowerCase()}`;
     const c: Customer = { id, name: party.name, company: party.company || party.name, gstin, stateCode, email: party.email, mobile: party.mobile, creditDays: 7, createdAt: new Date().toISOString() };
-    try {
-      await this.repo.claimGstin(gstin, id);
-      await this.repo.insert(c);
-    } catch {
-      /* concurrent create is fine */
-    }
-    return id;
+    // A concurrent create of the same GSTIN is fine: the unique constraint makes insert return false.
+    await this.repo.insert(c);
+    return (await this.repo.customerIdForGstin(gstin)) ?? id;
   }
 }

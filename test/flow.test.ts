@@ -12,14 +12,14 @@ const d = (n: number) => format(addDays(new Date(), n), "yyyy-MM-dd");
 
 beforeAll(async () => {
   t = await bootTestApp();
-  const [{ BookingsService }, { SettlementService }, { InvoicesService }, { LedgerService }, { InventoryService }, { CashfreeService }, { StorageService }, { UsersService }, { AuthService }] =
+  const [{ BookingsService }, { SettlementService }, { InvoicesService }, { LedgerService }, { InventoryService }, { PaymentGateway }, { StorageService }, { UsersService }, { AuthService }] =
     await Promise.all([
       import("../src/modules/bookings/bookings.service"),
       import("../src/modules/payments/settlement.service"),
       import("../src/modules/invoices/invoices.service"),
       import("../src/modules/invoices/ledger.service"),
       import("../src/modules/rooms/inventory.service"),
-      import("../src/modules/gateway/cashfree.service"),
+      import("../src/modules/gateway/payment-gateway.service"),
       import("../src/modules/storage/storage.service"),
       import("../src/modules/users/users.service"),
       import("../src/modules/auth/auth.service"),
@@ -30,7 +30,7 @@ beforeAll(async () => {
     invoices: t.get(InvoicesService),
     ledger: t.get(LedgerService),
     inventory: t.get(InventoryService),
-    cf: t.get(CashfreeService),
+    cf: t.get(PaymentGateway),
     storage: t.get(StorageService),
     users: t.get(UsersService),
     auth: t.get(AuthService),
@@ -40,7 +40,7 @@ afterAll(() => t?.close());
 
 const guest = { name: "Test Guest", email: "guest@example.com", mobile: "9876543210" };
 
-describe("online booking → Cashfree → invoice", () => {
+describe("online booking → gateway → invoice", () => {
   let ref = "";
   let orderId = "";
 

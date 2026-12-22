@@ -73,7 +73,7 @@ export class BookingInvoicingService {
       dueDate: b.payMode === "online" ? new Date().toISOString().slice(0, 10) : b.checkIn,
       notes: `Stay ${b.checkIn} to ${b.checkOut}`,
     });
-    await this.repo.attachInvoice(ref, invoice.id, invoice.number, invoice.totals.grandTotalPaise);
+    await this.repo.attachInvoice(ref, invoice.id, invoice.totals.grandTotalPaise);
     return { invoice, created: true };
   }
 
@@ -81,22 +81,25 @@ export class BookingInvoicingService {
     const pdf = await this.storage.get(invoice.pdfKey);
     const link = await this.tokens.signLink("invoice", invoice.id);
     const mail = this.templates.bookingConfirmation(toPublicBooking(b), invoice, `${this.config.apiUrl}/invoices/${invoice.id}/pdf?t=${link}`, `${this.config.webUrl}/manage-booking?ref=${b.ref}`);
-    await this.mail.sendSafe({
-      to: b.guest.email,
-      subject: mail.subject,
-      html: mail.html,
-      text: mail.text,
-      attachments: pdf ? [{ filename: `${invoice.number.replace(/\//g, "-")}.pdf`, content: pdf, contentType: "application/pdf" }] : undefined,
-    });
-    await this.mail.sendSafe({
-      to: this.config.env.STAFF_ALERT_EMAIL,
-      ...this.templates.staffAlert(`New booking ${b.ref}`, [
-        ["Guest", b.guest.name],
-        ["Room", b.roomName],
-        ["Dates", `${b.checkIn} → ${b.checkOut}`],
-        ["Mode", b.payMode],
-        ["Total", `₹${(b.totalPaise / 100).toLocaleString("en-IN")}`],
-      ]),
-    });
+    // Independent emails: send in parallel, and one failing must not affect the other (awaited so serverless doesn't freeze them).
+    await Promise.allSettled([
+      this.mail.sendSafe({
+        to: b.guest.email,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+        attachments: pdf ? [{ filename: `${invoice.number.replace(/\//g, "-")}.pdf`, content: pdf, contentType: "application/pdf" }] : undefined,
+      }),
+      this.mail.sendSafe({
+        to: this.config.env.STAFF_ALERT_EMAIL,
+        ...this.templates.staffAlert(`New booking ${b.ref}`, [
+          ["Guest", b.guest.name],
+          ["Room", b.roomName],
+          ["Dates", `${b.checkIn} → ${b.checkOut}`],
+          ["Mode", b.payMode],
+          ["Total", `₹${(b.totalPaise / 100).toLocaleString("en-IN")}`],
+        ]),
+      }),
+    ]);
   }
 }

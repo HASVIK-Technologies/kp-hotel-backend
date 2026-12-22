@@ -10,6 +10,10 @@ const importEsm = new Function("specifier", "return import(specifier)") as (
   specifier: string,
 ) => Promise<JoseModule>;
 
+// Never executed. The real load below goes through `new Function`, which hides "jose" from Vercel's file tracer
+// (it decides which node_modules to ship by scanning for literal imports). This literal reference makes it ship the package.
+if (false as boolean) void import("jose");
+
 let jose: Promise<JoseModule> | undefined;
 
 const loadJose = () => {

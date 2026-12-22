@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AppConfig } from "../../config/app-config.service";
-import { PrismaService } from "../../database/prisma.service";
+import { SettingsRepository } from "./settings.repository";
 import { DEFAULT_TAX_RULES, type TaxRule } from "../../domain/tax";
 
 export interface HotelSettings {
@@ -17,11 +17,11 @@ export interface HotelSettings {
   defaultCreditDays: number;
 }
 
-/** Business settings (seller identity on invoices) and GST tax rules. Both are single config items. */
+/** Business settings (seller identity on invoices) and GST tax rules. Persistence is in SettingsRepository (hotel_settings, tax_rules, tax_rule_slabs). */
 @Injectable()
 export class SettingsService {
   constructor(
-    private readonly db: PrismaService,
+    private readonly repo: SettingsRepository,
     private readonly config: AppConfig,
   ) {}
 
@@ -31,24 +31,23 @@ export class SettingsService {
   }
 
   async getSettings(): Promise<HotelSettings> {
-    const item = await this.db.get<{ value: Partial<HotelSettings> }>("CONFIG", "SETTINGS");
-    return { ...this.defaults(), ...(item?.value ?? {}) };
+    return { ...this.defaults(), ...((await this.repo.findSettings()) ?? {}) };
   }
 
   async saveSettings(patch: Partial<HotelSettings>) {
     const cur = await this.getSettings();
-    await this.db.put({ pk: "CONFIG", sk: "SETTINGS", value: { ...cur, ...patch }, updatedAt: new Date().toISOString() });
+    await this.repo.saveSettings({ ...cur, ...patch });
   }
 
   async getTaxRules(): Promise<TaxRule[]> {
-    const item = await this.db.get<{ value: TaxRule[] }>("CONFIG", "TAXRULES");
-    if (!item) return DEFAULT_TAX_RULES;
+    const stored = await this.repo.findTaxRules();
+    if (!stored) return DEFAULT_TAX_RULES;
     // merge so newly-added default rules appear without wiping edits
-    const byCode = new Map(item.value.map((r) => [r.code, r]));
-    return [...DEFAULT_TAX_RULES.map((d) => byCode.get(d.code) ?? d), ...item.value.filter((r) => !DEFAULT_TAX_RULES.some((d) => d.code === r.code))];
+    const byCode = new Map(stored.map((r) => [r.code, r]));
+    return [...DEFAULT_TAX_RULES.map((d) => byCode.get(d.code) ?? d), ...stored.filter((r) => !DEFAULT_TAX_RULES.some((d) => d.code === r.code))];
   }
 
   async saveTaxRules(rules: TaxRule[]) {
-    await this.db.put({ pk: "CONFIG", sk: "TAXRULES", value: rules, updatedAt: new Date().toISOString() });
+    await this.repo.replaceTaxRules(rules);
   }
 }

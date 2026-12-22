@@ -3,7 +3,7 @@ import "reflect-metadata";
 import { Logger } from "@nestjs/common";
 
 process.env.STAGE ??= "local";
-process.env.CASHFREE_MODE ??= "mock";
+process.env.PAYMENT_MODE ??= process.env.CASHFREE_MODE ?? "mock";
 
 async function main() {
   const logger = new Logger("Bootstrap");
@@ -19,7 +19,7 @@ async function main() {
 
   const port = app.get(AppConfig).env.PORT;
   await app.listen(port);
-  logger.log(`API on http://localhost:${port}/api/v1  ·  docs http://localhost:${port}/swagger  ·  gateway: ${process.env.CASHFREE_MODE}`);
+  logger.log(`API on http://localhost:${port}/api/v1  ·  docs http://localhost:${port}/swagger  ·  payments: ${process.env.PAYMENT_PROVIDER ?? "razorpay"}/${process.env.PAYMENT_MODE}`);
 }
 
 main().catch((e) => {
