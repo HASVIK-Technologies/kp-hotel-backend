@@ -2,11 +2,13 @@ import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
 import { AMENITY_FLAGS, ROOM_TYPES, ROOM_VIEWS } from "../room.types";
 
-/** An image is either a file name inside `frontend/public/images/rooms/` (preferred) or an https URL. */
+/** A room photo: an upload from POST /admin/media (media/<sha256>.jpg), a file name inside `frontend/public/images/rooms/`, or an https URL. */
 const imageRef = z
   .string()
   .trim()
-  .regex(/^(https:\/\/\S+|[\w\-./]+\.(jpe?g|png|webp|avif|svg))$/i, "Use an image file name like deluxe-room-1.jpg, or an https:// URL");
+  .max(300)
+  .refine((v) => !v.includes(".."), "Invalid image")
+  .refine((v) => /^(https:\/\/\S+|media\/[a-f0-9]{64}\.(jpg|png|webp)|(?!media\/)[\w\-./]+\.(jpe?g|png|webp|avif|svg))$/i.test(v), "Upload a photo for each image slot");
 
 const roomFields = {
   name: z.string().trim().min(3, "Name must be at least 3 characters").max(60),

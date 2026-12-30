@@ -10,6 +10,7 @@ export const PERMISSIONS = {
   "booking:manage": ["owner", "manager", "frontdesk"],
   "customer:manage": ["owner", "manager", "accountant", "frontdesk"],
   "rooms:edit": ["owner", "manager"],
+  "content:edit": ["owner", "manager"],
   "tax:edit": ["owner", "accountant"],
   "settings:edit": ["owner"],
   "users:manage": ["owner"],

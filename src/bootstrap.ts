@@ -31,6 +31,8 @@ export function buildOpenApiDocument(app: NestExpressApplication) {
 export async function createApp(): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true, logger: process.env.VITEST ? ["error"] : undefined });
   const config = app.get(AppConfig);
+  // Picture uploads arrive as base64 JSON (3 MB file ≈ 4 MB body). rawBody stays enabled for payment-webhook signatures.
+  app.useBodyParser("json", { limit: "6mb" });
 
   app.setGlobalPrefix(API_PREFIX);
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" }, contentSecurityPolicy: false }));
@@ -39,7 +41,7 @@ export async function createApp(): Promise<NestExpressApplication> {
     origin: (origin, cb) => cb(null, !origin || (config.isLocal && LOCAL_ORIGIN.test(origin)) ? (origin ?? true) : config.webUrl === origin ? origin : false),
     credentials: true,
     allowedHeaders: ["content-type", CSRF_HEADER, "authorization"],
-    methods: ["GET", "POST", "PATCH", "PUT", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     maxAge: 600,
   });
 

@@ -12,7 +12,8 @@ export class AppConfig {
     // CASHFREE_MODE is the legacy name of PAYMENT_MODE; keep old deployments working.
     this.env = envSchema.parse({ ...process.env, PAYMENT_MODE: process.env.PAYMENT_MODE ?? process.env.CASHFREE_MODE });
     this.assertPaymentConfig();
-    this.assertMailConfig();
+    if (!!this.env.MEDIA_BUCKET !== !!this.env.MEDIA_PUBLIC_URL) throw new Error("MEDIA_BUCKET and MEDIA_PUBLIC_URL must be set together");
+    if (this.env.MEDIA_PUBLIC_URL && !this.env.MEDIA_PUBLIC_URL.startsWith("https://")) throw new Error("MEDIA_PUBLIC_URL must be an https:// URL");
     if (this.isProd) {
       if (this.env.JWT_SECRET.startsWith("dev-only")) throw new Error("JWT_SECRET must be set in production");
       if (this.env.PAYMENT_MODE === "mock") throw new Error("PAYMENT_MODE=mock is not allowed in production");
@@ -34,16 +35,19 @@ export class AppConfig {
     if (e.PAYMENT_MODE === "production" && !e.RAZORPAY_WEBHOOK_SECRET) throw new Error("RAZORPAY_WEBHOOK_SECRET is required in production");
   }
 
-  /** Fail at startup when SMTP is selected but incomplete, rather than silently losing every booking email. */
-  private assertMailConfig() {
-    const e = this.env;
-    if (e.MAIL_MODE !== "smtp") return;
-    if (!e.SMTP_HOST) throw new Error("SMTP_HOST is required when MAIL_MODE=smtp");
-    if (Boolean(e.SMTP_USER) !== Boolean(e.SMTP_PASS)) throw new Error("SMTP_USER and SMTP_PASS must be set together");
-  }
-
   get isProd() {
     return this.env.STAGE === "prod";
+  }
+  /** Options shared by setting and clearing the session cookie (they must match or the browser keeps the cookie). */
+  get sessionCookieOptions() {
+    const sameSite = this.env.COOKIE_SAMESITE;
+    return {
+      httpOnly: true,
+      secure: this.isProd || sameSite === "none", // browsers reject SameSite=None without Secure
+      sameSite,
+      path: "/",
+      domain: this.env.COOKIE_DOMAIN || undefined,
+    } as const;
   }
   get isLocal() {
     return this.env.STAGE === "local";
