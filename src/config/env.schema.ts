@@ -14,23 +14,28 @@ export const envSchema = z.object({
   STORAGE_MODE: z.enum(["fs", "s3"]).default("fs"),
   INVOICE_BUCKET: z.string().optional(),
   DATA_DIR: z.string().default(".data"),
+  /**
+   * Staff-uploaded website pictures (rooms, gallery, halls, offers). When BOTH are set, pictures are uploaded to this S3 bucket
+   * and the full public URL (MEDIA_PUBLIC_URL + "/media/<hash>.jpg") is what is saved in the database. This must be a
+   * separate bucket from INVOICE_BUCKET (that one is write-once / Object Lock) and publicly readable, directly or through CloudFront.
+   * When unset, pictures follow STORAGE_MODE and are served by the API at /api/v1/media/*.
+   */
+  MEDIA_BUCKET: z.string().optional(),
+  MEDIA_PUBLIC_URL: z.string().url().optional(),
 
-  MAIL_MODE: z.enum(["file", "console", "ses", "smtp"]).default("file"),
+  MAIL_MODE: z.enum(["file", "console", "ses"]).default("file"),
   MAIL_FROM: z.string().default("Hotel KP <no-reply@kphotel.com>"),
-  // Only used when MAIL_MODE=smtp. Port 587 = STARTTLS (SMTP_SECURE=false), port 465 = implicit TLS (SMTP_SECURE=true).
-  SMTP_HOST: z.string().default(""),
-  SMTP_PORT: z.coerce.number().int().positive().default(587),
-  SMTP_SECURE: z
-    .enum(["true", "false", "1", "0"])
-    .optional()
-    .transform((v) => (v === undefined ? undefined : v === "true" || v === "1")),
-  SMTP_USER: z.string().default(""),
-  SMTP_PASS: z.string().default(""),
   STAFF_ALERT_EMAIL: z.string().default("kpgrouprasra@gmail.com"),
 
   WEB_ORIGIN: z.string().default("http://localhost:3001"),
   API_ORIGIN: z.string().default("http://localhost:4001"),
   COOKIE_DOMAIN: z.string().optional(),
+  /**
+   * SameSite attribute of the staff session cookie. "lax" works when the site and the API share a registrable domain
+   * (www.kphotel.com + api.kphotel.com, or both on localhost). Use "none" when they are on different sites, e.g. two separate
+   * *.vercel.app projects (vercel.app is a public suffix, so every project there is its own site). "none" forces Secure (https only).
+   */
+  COOKIE_SAMESITE: z.enum(["lax", "none", "strict"]).default("lax"),
 
   JWT_SECRET: z.string().min(16).default("dev-only-secret-change-me-please"),
 

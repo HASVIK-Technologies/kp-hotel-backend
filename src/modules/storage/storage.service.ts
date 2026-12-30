@@ -30,6 +30,23 @@ export class StorageService {
     await writeFile(path, body, { flag: "wx" });
   }
 
+  /** True when website pictures go to their own public S3 bucket and are referenced by full URL. */
+  get publicMediaEnabled(): boolean {
+    return !!this.config.env.MEDIA_BUCKET && !!this.config.env.MEDIA_PUBLIC_URL;
+  }
+
+  /**
+   * Uploads a website picture to the public media bucket and returns its full URL.
+   * Keys are content hashes, so re-uploading the same picture is harmless and the object can be cached forever.
+   */
+  async putPublic(key: string, body: Uint8Array, contentType: string): Promise<string> {
+    const s3 = await this.getS3();
+    await s3.client.send(
+      new s3.PutObjectCommand({ Bucket: this.config.env.MEDIA_BUCKET, Key: key, Body: body, ContentType: contentType, CacheControl: "public, max-age=31536000, immutable" }),
+    );
+    return `${this.config.env.MEDIA_PUBLIC_URL!.replace(/\/+$/, "")}/${key}`;
+  }
+
   async get(key: string): Promise<Uint8Array | undefined> {
     try {
       if (this.config.env.STORAGE_MODE === "s3") {
@@ -48,7 +65,7 @@ export class StorageService {
       const { S3Client, PutObjectCommand, GetObjectCommand } = await import("@aws-sdk/client-s3");
       this.s3 = {
         client: new S3Client({ region: this.config.env.AWS_REGION }),
-        bucket: this.config.env.INVOICE_BUCKET!,
+        bucket: this.config.env.INVOICE_BUCKET ?? "",
         PutObjectCommand,
         GetObjectCommand,
       };

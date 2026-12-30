@@ -29,14 +29,7 @@ export class AuthController {
     const result = await this.auth.login(body.email, body.password);
     if ("error" in result) throw new AppException(result.error, 401, "LOGIN_FAILED");
     const token = await this.tokens.signSession(result.user);
-    res.cookie(SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: this.config.isProd,
-      sameSite: "lax",
-      path: "/",
-      maxAge: SESSION_HOURS * 3600_000,
-      domain: this.config.env.COOKIE_DOMAIN || undefined,
-    });
+    res.cookie(SESSION_COOKIE, token, { ...this.config.sessionCookieOptions, maxAge: SESSION_HOURS * 3600_000 });
     await this.audit.record(result.user.email, "auth.login", result.user.email);
     return { user: result.user };
   }
@@ -45,7 +38,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: "Clear the session cookie." })
   logout(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie(SESSION_COOKIE, { path: "/", domain: this.config.env.COOKIE_DOMAIN || undefined });
+    res.clearCookie(SESSION_COOKIE, this.config.sessionCookieOptions);
     return { ok: true };
   }
 
