@@ -45,6 +45,7 @@ export class AppConfig {
       httpOnly: true,
       secure: this.isProd || sameSite === "none", // browsers reject SameSite=None without Secure
       sameSite,
+      partitioned: sameSite === "none",
       path: "/",
       domain: this.env.COOKIE_DOMAIN || undefined,
     } as const;
